@@ -1,1 +1,59 @@
+name: Actualizar y publicar Perfiles Biobio
+
+on:
+  schedule:
+    - cron: "7,23,37,53 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Descargar perfiles Argo (Ifremer) y embarcaciones (FVON)
+        env:
+          NUMERACION_CLAVE: ${{ secrets.NUMERACION_CLAVE }}
+        run: node scripts/build-data.mjs
+      - name: Guardar numeracion de plataformas (solo codigos, sin IDs)
+        run: |
+          if [ -n "$(git status --porcelain numeracion.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add numeracion.json
+            git commit -m "Actualizar numeracion de plataformas [skip ci]"
+            git pull --rebase --autostash || true
+            git push || echo "No se pudo subir numeracion.json; se reintenta en la proxima ejecucion"
+          else
+            echo "Sin plataformas nuevas"
+          fi
+      - uses: actions/configure-pages@v5
+      - name: Subir sitio
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Publicar en GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4
 
