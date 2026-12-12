@@ -1,0 +1,11 @@
+{
+  "name": "perfiles-biobio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build-data": "node --env-file-if-exists=.env scripts/build-data.mjs",
+    "demo": "DEMO=1 node scripts/build-data.mjs && node server.mjs",
+    "start": "node --env-file-if-exists=.env scripts/build-data.mjs && node server.mjs"
+  },
+  "engines": { "node": ">=22.9" }
+}

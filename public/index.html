@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b2a3c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Perfiles Biobío</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <!-- Estilos de la página (van aquí mismo para no depender de otro archivo) -->
+  <style>
+:root {
+  --bg: #f4f7f9; --card: #fff; --ink: #10222e; --muted: #5d7180; --line: #e1e8ed;
+  --brand: #0b2a3c; --accent: #1479a8; --warn: #b45309; --stale: #9aa7b0;
+  --argo: #1479a8; --fv: #d9622b; --grid: #e7edf1;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0b1820; --card: #12232e; --ink: #e6eef3; --muted: #93a7b5; --line: #20343f; --accent: #4cb3e0; --grid: #1c3140; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { overflow-x: hidden; }
+body { margin: 0; background: var(--bg); color: var(--ink); padding-bottom: env(safe-area-inset-bottom); -webkit-font-smoothing: antialiased; }
+
+.top {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--brand); color: #fff; padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+  position: sticky; top: 0; z-index: 1000;
+}
+.top h1 { margin: 0; font-size: 1.1rem; font-weight: 650; }
+.sub { margin: 2px 0 0; opacity: .75; font-size: .85rem; }
+.refresh { background: rgba(255,255,255,.12); border: 0; color: #fff; border-radius: 50%; width: 42px; height: 42px; display: grid; place-items: center; cursor: pointer; flex: none; }
+.refresh.spin svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.banner { margin: 10px 12px 0; padding: 10px 12px; border-radius: 10px; background: #e6f2f8; color: #0c4a6e; font-size: .85rem; }
+.banner.warn { background: #fef3c7; color: #78350f; }
+.banner p { margin: 0; } .banner p + p { margin-top: 4px; }
+
+.muted { color: var(--muted); font-size: .9rem; }
+.small { font-size: .78rem; margin-top: 2px; }
+
+/* Resumen */
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+.stat b { display: block; font-size: 1.6rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat span { display: block; font-size: .72rem; color: var(--muted); line-height: 1.25; margin-top: 2px; }
+.updated { margin: -4px 16px 8px; font-size: .75rem; color: var(--muted); }
+
+/* Controles del mapa */
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 12px 8px; }
+.seg { display: inline-flex; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 2px; }
+.seg button { border: 0; background: transparent; color: var(--muted); font: 600 .78rem system-ui, sans-serif; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+.seg button.on { background: var(--brand); color: #fff; }
+.seg button:disabled { opacity: .35; cursor: default; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 5px 10px; font: 600 .78rem system-ui, sans-serif; cursor: pointer; }
+.chip.off { opacity: .45; }
+.chip i { width: 10px; height: 10px; display: inline-block; background: var(--muted); }
+.chip i.argo { border-radius: 50%; } .chip i.fv { transform: rotate(45deg); border-radius: 2px; }
+.sel { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 6px 8px; font: 600 .78rem system-ui, sans-serif; }
+.mk.lab { display: grid; place-items: center; color: #fff; font: 700 10.5px system-ui, sans-serif; text-shadow: 0 0 2px rgba(0,0,0,.7), 0 0 1px rgba(0,0,0,.9); font-variant-numeric: tabular-nums; }
+.mk.fv.lab { transform: none; border-radius: 7px; }
+.ctl-label { font-size: .72rem; color: var(--muted); font-weight: 600; }
+
+#map { height: 46vh; min-height: 260px; max-height: 460px; margin: 0 12px; border-radius: 14px; border: 1px solid var(--line); z-index: 0; }
+.legend { display: flex; align-items: center; gap: 8px; margin: 8px 16px 0; font-size: .75rem; color: var(--muted); flex-wrap: wrap; }
+.legend .bar { flex: 1; min-width: 120px; height: 8px; border-radius: 4px; }
+.legend .shape { display: inline-flex; align-items: center; gap: 5px; }
+.legend .shape i { width: 10px; height: 10px; display: inline-block; border: 1.5px solid var(--muted); }
+.legend .shape i.argo { border-radius: 50%; } .legend .shape i.fv { transform: rotate(45deg); border-radius: 2px; }
+
+/* Marcadores: círculo = Argo, rombo = embarcación */
+.mk { width: 100%; height: 100%; border: 1.5px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.45); }
+.mk.argo { border-radius: 50%; }
+.mk.fv { transform: rotate(45deg) scale(.86); border-radius: 3px; }
+.mk.last { border-width: 2.5px; }
+.mk.sel { outline: 3px solid #111; outline-offset: 2px; }
+.mk.cmp { outline: 3px solid var(--cmp); outline-offset: 2px; }
+/* GEBCO: atenuar un poco el relieve para que los marcadores destaquen */
+.leaflet-tile-pane .leaflet-layer:first-child { filter: saturate(.85) brightness(1.02); }
+.place span { position: relative; left: 6px; top: -8px; white-space: nowrap; font: 600 11px system-ui, sans-serif; color: #1f2d36; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; }
+.place::before { content: ""; position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #1f2d36; border: 1px solid #fff; left: -3px; top: -3px; }
+
+/* ── Panel del perfil seleccionado ─────────────────────────────────── */
+.panel { margin: 14px 12px 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 12px 10px; box-shadow: 0 1px 2px rgba(16,34,46,.04); scroll-margin-top: 84px; }
+.panel.empty { text-align: center; color: var(--muted); font-size: .88rem; padding: 18px 12px; }
+.p-head { display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; gap: 6px; }
+.p-title { text-align: center; min-width: 0; }
+.p-title b { display: block; font-size: 1rem; }
+.p-title span { display: block; font-size: .78rem; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.nav { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; font-size: 1rem; }
+.nav:disabled { opacity: .3; cursor: default; }
+.p-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 10px 0 6px; }
+.btn { border: 1px solid var(--line); background: var(--card); color: var(--accent); border-radius: 10px; padding: 7px 10px; font: 600 .78rem system-ui, sans-serif; cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.p-opts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; margin: 4px 0 2px; }
+.chart { width: 100%; touch-action: pan-y; }
+.chart svg { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
+.chart text { font: 11px system-ui, sans-serif; fill: var(--muted); }
+.chart .ax-title { font-weight: 650; fill: var(--ink); }
+.chart .grid line { stroke: var(--grid); }
+.chart .tipbox rect { fill: var(--ink); opacity: .92; }
+.chart .tipbox text { fill: var(--bg); font-weight: 600; }
+.p-note { font-size: .74rem; color: var(--muted); text-align: center; margin: 4px 0 0; }
+.cmp-list { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.cmp-list li { display: grid; grid-template-columns: 22px 1fr 30px; align-items: center; gap: 8px; padding: 6px 2px; font-size: .8rem; }
+.cmp-list li + li { border-top: 1px solid var(--line); }
+.cmp-list .sw { width: 18px; height: 4px; border-radius: 2px; }
+.cmp-list .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-list .nm small { color: var(--muted); }
+.cmp-list button { border: 0; background: transparent; color: var(--muted); font-size: 1.1rem; cursor: pointer; }
+
+/* ── Sección vertical ──────────────────────────────────────────────── */
+.sec-title { margin: 0 0 2px; text-align: center; font-size: 1rem; }
+.secwrap { position: relative; width: 100%; margin-top: 6px; touch-action: pan-y; }
+.secwrap canvas { display: block; }
+.secwrap canvas.ov { position: absolute; left: 0; top: 0; }
+.cbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: .75rem; color: var(--muted); margin: 6px 4px 0; font-variant-numeric: tabular-nums; }
+.cbar .bar { flex: 1; min-width: 110px; height: 8px; border-radius: 4px; }
+.cbar .cb-note { flex-basis: 100%; text-align: center; }
+.secpt { width: 22px; height: 22px; border-radius: 50%; background: #111; color: #fff; display: grid; place-items: center; font: 700 12px system-ui, sans-serif; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.maphint { background: #111; color: #fff; font: 600 13px system-ui, sans-serif; padding: 7px 10px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.secinfo { margin: 8px 0 0; }
+.secinfo table { font-size: .78rem; }
+.secinfo td:nth-child(1) { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; width: 3.2em; }
+.secinfo td:nth-child(2) { white-space: nowrap; font-weight: 600; color: var(--ink); }
+.secinfo td:nth-child(3) { white-space: nowrap; font-weight: 400; color: var(--muted); }
+.secinfo tbody tr { cursor: pointer; }
+.secinfo tbody tr.cur td { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.secinfo i.ic { display: inline-block; width: 8px; height: 8px; margin-right: 6px; vertical-align: 1px; }
+.secinfo i.ic.argo { border-radius: 50%; background: var(--argo); }
+.secinfo i.ic.fv { transform: rotate(45deg); border-radius: 1px; background: var(--fv); }
+.btn:disabled { opacity: .45; cursor: default; }
+label.ctl-label { display: inline-flex; align-items: center; gap: 4px; }
+
+/* ── Regiones ──────────────────────────────────────────────────────── */
+.regchips .chip i { width: 12px; height: 12px; }
+.reglab { position: relative; top: -8px; white-space: nowrap; font: 700 11px system-ui, sans-serif; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; }
+.regtable { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: .78rem; }
+.regtable th { text-align: left; font-size: .66rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 4px 4px 6px 0; }
+.regtable td { padding: 7px 4px 7px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; vertical-align: top; }
+.regtable td:first-child { font-weight: 650; white-space: nowrap; }
+.regtable td.nw { white-space: nowrap; }
+.regtable small.blk { display: block; color: var(--muted); }
+.regtable i.sw, .tzhead i.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.tzhead { margin: 12px 2px 2px; font-size: .82rem; }
+.tzhead span { color: var(--muted); font-size: .74rem; }
+
+/* ── Información desplegable ───────────────────────────────────────── */
+.info { margin: 10px 12px 0; font-size: .82rem; }
+.info > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; padding: 2px 4px; }
+.info > summary::-webkit-details-marker { display: none; }
+.info > summary::before { content: "i"; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid currentColor; font: 700 10px/1 Georgia, serif; }
+.info[open] > summary { margin-bottom: 8px; }
+.info-body { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.info p, .info li { color: var(--muted); margin: 0 0 10px; line-height: 1.45; }
+.info ul { padding-left: 18px; margin: 0; }
+.info table { width: 100%; border-collapse: collapse; }
+.info th, .info td { text-align: left; vertical-align: top; padding: 7px 6px 7px 0; border-top: 1px solid var(--line); line-height: 1.35; }
+.info th { font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; border-top: 0; }
+.info td:nth-child(2) { white-space: nowrap; font-weight: 650; font-variant-numeric: tabular-nums; }
+.info td:nth-child(3) { color: var(--muted); }
+
+/* ── Lista: acordeón por categoría (mismo estilo del sitio de TSM) ─── */
+.sensors { margin: 18px 12px 0; }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 4px 8px; }
+.sec-head h2 { margin: 0; font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.sec-head span { font-size: .75rem; color: var(--muted); }
+.acc { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 1px 2px rgba(16,34,46,.04); }
+.group + .group { border-top: 1px solid var(--line); }
+.group > summary {
+  list-style: none; cursor: pointer; user-select: none;
+  display: grid; grid-template-columns: 4px 1fr auto 18px; align-items: center; gap: 0 12px;
+  padding: 13px 14px 13px 12px;
+}
+.group > summary::-webkit-details-marker { display: none; }
+.group > summary:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.g-bar { align-self: stretch; border-radius: 2px; background: var(--stale); }
+.g-text { min-width: 0; }
+.g-title { display: block; font-weight: 650; font-size: .95rem; line-height: 1.25; }
+.g-sub { display: block; font-size: .74rem; color: var(--muted); line-height: 1.3; margin-top: 1px; }
+.g-range { font-size: .9rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g-range.none { color: var(--muted); font-weight: 500; }
+.g-chev { width: 18px; height: 18px; color: var(--muted); transition: transform .18s ease; }
+.group[open] .g-chev { transform: rotate(90deg); }
+.group[open] > summary { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.row { display: grid; grid-template-columns: 58px 1fr 44px; align-items: center; gap: 0 12px; padding: 10px 14px 10px 28px; cursor: pointer; }
+.row + .row { border-top: 1px solid var(--line); }
+.row:hover { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.row.cur { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.pill { text-align: center; font-weight: 700; font-size: .95rem; font-variant-numeric: tabular-nums; color: #fff; border-radius: 8px; padding: 5px 0; }
+.pill.stale { background: var(--stale) !important; }
+.r-text { min-width: 0; }
+.r-name { font-weight: 600; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+.r-name i { flex: none; width: 9px; height: 9px; display: inline-block; }
+.r-name i.argo { border-radius: 50%; } .r-name i.fv { transform: rotate(45deg); border-radius: 2px; }
+.r-sub { font-size: .72rem; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-sub.stale { color: var(--warn); }
+.r-coord { font-size: .72rem; color: var(--muted); margin-top: 1px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row svg.mini { width: 44px; height: 40px; overflow: visible; }
+
+.foot { text-align: center; color: var(--muted); font-size: .75rem; padding: 8px 16px 24px; line-height: 1.45; }
+.logos { background: #fff; padding: 10px 16px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 28px; border-bottom: 1px solid #e1e8ed; }
+.logos img { height: 46px; width: auto; max-width: 100%; display: block; }
+@media (max-width: 480px) { .logos img { height: 40px; } .stat b { font-size: 1.35rem; } }
+.credit { margin: 14px 0 6px; font-size: .8rem; color: var(--ink); }
+.credit a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="logos">
+    <img src="logos.png" alt="Universidad de Concepción · COPAS Coastal" width="871" height="140">
+    <img src="logo-doce.png" alt="Departamento de Oceanografía, Universidad de Concepción" width="582" height="140">
+  </div>
+  <header class="top">
+    <div>
+      <h1>Perfiles de temperatura</h1>
+      <p class="sub" id="region">Biobío y océano adyacente</p>
+    </div>
+    <button id="refresh" class="refresh" aria-label="Actualizar">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+    </button>
+  </header>
+
+  <div id="demo" class="banner" hidden>Datos simulados de ejemplo — no son mediciones reales.</div>
+  <div id="errors" class="banner warn" hidden></div>
+
+  <section class="stats" aria-live="polite">
+    <div class="stat"><b id="nProf">—</b><span id="lProf">perfiles</span></div>
+    <div class="stat"><b id="nArgo">—</b><span id="lArgo">flotadores Argo</span></div>
+    <div class="stat"><b id="nFv">—</b><span id="lFv">embarcaciones pesqueras</span></div>
+  </section>
+  <div class="updated" id="updated">Cargando…</div>
+
+  <div class="controls">
+    <span class="ctl-label">Color</span>
+    <div class="seg" id="colorMode">
+      <button data-v="plat" class="on">Por plataforma</button>
+      <button data-v="fecha">Por fecha</button>
+      <button data-v="nivel">A profundidad</button>
+    </div>
+    <button class="chip" data-cat="argo" data-argo><i class="argo"></i>Argo</button>
+    <button class="chip" data-cat="fv" data-argo><i class="fv"></i>Embarcaciones</button>
+  </div>
+  <!-- Modo "A profundidad": compara en el mapa el valor de cada perfil a una misma profundidad -->
+  <div class="controls" id="levelCtl" hidden>
+    <label class="ctl-label" for="levelZ">Profundidad</label>
+    <select id="levelZ" class="sel">
+      <option value="0">0 m (superficie)</option><option value="10">10 m</option><option value="25">25 m</option>
+      <option value="50" selected>50 m</option><option value="75">75 m</option><option value="100">100 m</option>
+      <option value="150">150 m</option><option value="200">200 m</option><option value="300">300 m</option>
+      <option value="500">500 m</option><option value="1000">1000 m</option><option value="1500">1500 m</option>
+    </select>
+    <div class="seg" id="levelVar" data-argo><button data-v="T" class="on">Temperatura</button><button data-v="S">Salinidad</button></div>
+    <div class="seg" id="levelSet"><button data-v="last" class="on">Último de cada plataforma</button><button data-v="all">Todos del período</button></div>
+  </div>
+  <div class="controls">
+    <span class="ctl-label">Período</span>
+    <div class="seg" id="period">
+      <button data-v="7">7 días</button><button data-v="30" class="on">30 días</button><button data-v="90">90 días</button><button data-v="all">Todo</button>
+    </div>
+  </div>
+  <div id="map" role="region" aria-label="Mapa de perfiles"></div>
+  <div class="legend" id="legend"></div>
+
+  <section id="panel" class="panel empty" aria-live="polite">Toca un perfil en el mapa o en la lista para ver su gráfico.</section>
+
+  <section id="section" class="panel" aria-live="polite"></section>
+
+  <!-- Comparar regiones en el tiempo (regiones definidas en perfiles.config.mjs) -->
+  <section id="regions" class="panel" hidden></section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       TABLA "¿Por qué algunas plataformas están en gris?"
+       Si cambias staleAfterDays en perfiles.config.mjs, actualiza aquí
+       la columna "Gris después de".
+       ═══════════════════════════════════════════════════════════════════ -->
+  <details class="info">
+    <summary>¿Por qué algunas plataformas están en gris?</summary>
+    <div class="info-body">
+    <p id="grayTxt">Una plataforma se muestra en gris cuando su último perfil es más antiguo que el límite de su tipo. No indica mala calidad: es la última medición real, pero ya no es reciente. En el modo de color «Por fecha» el color ya indica la antigüedad de cada perfil. En el modo «A profundidad» con «Último de cada plataforma», las plataformas en gris no se muestran, para no mezclar datos antiguos en la comparación.</p>
+    <table>
+      <thead>
+        <tr><th>Plataforma</th><th>Gris después de</th><th>Por qué</th></tr>
+      </thead>
+      <tbody>
+        <tr data-argo><td>Flotadores Argo</td><td>11 días</td><td>Suben a la superficie y transmiten un perfil cada ~10 días.</td></tr>
+        <tr><td>Embarcaciones pesqueras (Asoc. Pescadores/Armadores del Biobío - FONDEF - FVON-COPAS)</td><td>3 días</td><td>Solo miden durante los lances de pesca.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </details>
+
+  <details class="info">
+    <summary>¿Cómo se controla la calidad de los datos?</summary>
+    <div class="info-body">
+    <ul>
+      <li data-argo><b>Flotadores Argo:</b> se usan los perfiles ascendentes y solo los datos con bandera de calidad Argo 1 (bueno) o 2 (probablemente bueno). Cuando el centro de datos ya publicó valores ajustados (modo «ajustado» o «diferido»), se usan esos; si no, los de tiempo real. La profundidad se calcula a partir de la presión (UNESCO 1983).</li>
+      <li><b>Embarcaciones pesqueras:</b> el conjunto de datos FVON no trae banderas de calidad por medición, así que se descartan temperaturas fuera de −2 a 30 °C, profundidades fuera de 0 a 1500 m y picos aislados (más de 1,5 °C de diferencia con la mediana de los puntos vecinos). Se muestra la bajada del arte de pesca y, en línea discontinua, la subida.</li>
+      <li>Para aligerar la página, los perfiles se promedian cada 2 m hasta 100 m, cada 5 m hasta 300 m, cada 10 m hasta 1000 m y cada 25 m más abajo.</li>
+    </ul>
+    </div>
+  </details>
+
+  <section class="sensors" aria-label="Plataformas">
+    <div class="sec-head"><h2>Plataformas</h2><span>Toca una categoría para ver el detalle</span></div>
+    <div id="list" class="acc"></div>
+  </section>
+
+  <footer class="foot">
+    <p class="credit">Creado por D. Narváez (<a href="mailto:dnarvaez@oceanografia.udec.cl">dnarvaez@oceanografia.udec.cl</a>)</p>
+    <span id="count"></span> · Datos: <span data-argo>Argo (Argo GDAC, vía ERDDAP de Ifremer; <a href="https://doi.org/10.17882/42182" style="color:inherit">doi:10.17882/42182</a>), </span>Embarcaciones pesqueras (Asoc. Pescadores/Armadores del Biobío - FONDEF - FVON-COPAS, vía ERDDAP de FVON) · Batimetría: GEBCO Compilation Group (2026) GEBCO_2026 Grid
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="app.js?v=7"></script>
+</body>
+</html>
